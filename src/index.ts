@@ -22,7 +22,10 @@ export default {
 		const origin = req.headers.get("Origin");
 		if (origin && origin !== url.origin) return new Response("Forbidden", { status: 403 });
 		if (!allowed(req.headers.get("CF-Connecting-IP") ?? "?"))
-			return Response.json({ error: "Too many sessions, try again in a few minutes" }, { status: 429 });
+			return Response.json(
+				{ error: "Too many sessions, try again in a few minutes" },
+				{ status: 429 },
+			);
 
 		const now = Date.now();
 		const res = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
@@ -41,6 +44,9 @@ export default {
 		});
 		if (!res.ok) return Response.json({ error: `Gemini said ${res.status}` }, { status: 502 });
 		const { name } = (await res.json()) as { name: string };
-		return Response.json({ token: name, model: MODEL }, { headers: { "Cache-Control": "no-store" } });
+		return Response.json(
+			{ token: name, model: MODEL },
+			{ headers: { "Cache-Control": "no-store" } },
+		);
 	},
 } satisfies ExportedHandler<Env>;
