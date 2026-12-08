@@ -122,7 +122,8 @@ describe("saving", () => {
 		const p = loadProgress(store);
 		expect(p.runs).toBe(4);
 		expect(p.legacyBest).toEqual([0, 900, 0, 250]);
-		expect(p.settings).toMatchObject({ speed: 8, practiceStep: 2, cues: false });
+		expect(p.settings).toMatchObject({ speed: 8, practiceStep: 2, cues: false, size: 40 });
+		expect(migrate(null, { fs: 60 }).settings.size).toBe(60);
 	});
 	it("survives junk", () => {
 		const store = memStore({ [STORAGE_KEY]: "{not json", "lm-prompter3": "[]" });

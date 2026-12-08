@@ -29,11 +29,15 @@ export class Listener {
 	private stream: MediaStream | null = null;
 	private proc: ScriptProcessorNode | null = null;
 	active = false;
+	/** Bumped on every start and stop, so a stopped attempt that is still awaiting can't carry on. */
+	private gen = 0;
 
 	constructor(private h: ListenHandlers) {}
 
 	/** Call straight from a tap so iOS lets the audio start. */
 	async start(): Promise<void> {
+		const g = ++this.gen;
+		const current = () => this.active && g === this.gen;
 		this.active = true;
 		this.h.onStatus("Getting the microphone ready…");
 		try {
@@ -44,10 +48,12 @@ export class Listener {
 			if (this.ctx.resume) void this.ctx.resume();
 			if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
 				throw new Error("This browser cannot use the microphone here.");
-			this.stream = await navigator.mediaDevices.getUserMedia({
+			const stream = await navigator.mediaDevices.getUserMedia({
 				audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
 			});
-			if (!this.active) return this.cleanup();
+			// stopped (and maybe restarted) while waiting: release only this attempt's mic
+			if (!current()) return stream.getTracks().forEach((t) => t.stop());
+			this.stream = stream;
 			this.h.onStatus("Connecting…");
 			const r = await fetch("/token", { method: "POST" });
 			const j = (await r.json().catch(() => ({}))) as {
@@ -57,7 +63,7 @@ export class Listener {
 			};
 			if (!r.ok || !j.token)
 				throw new Error(j.error || "Could not get a session (" + r.status + ")");
-			if (!this.active) return this.cleanup();
+			if (!current()) return; // stop() already released this attempt
 			const ws = (this.ws = new WebSocket(WS_URL + encodeURIComponent(j.token)));
 			ws.binaryType = "arraybuffer";
 			ws.onopen = () =>
@@ -101,6 +107,7 @@ export class Listener {
 					this.fail("Connection ended" + (e.reason ? ": " + e.reason : " (" + e.code + ")") + ".");
 			};
 		} catch (err) {
+			if (!current()) return; // a stale attempt must not end the new session
 			const e = err as { name?: string; message?: string };
 			this.fail(
 				e && e.name === "NotAllowedError"
@@ -111,6 +118,7 @@ export class Listener {
 	}
 
 	stop(): void {
+		this.gen++;
 		this.active = false;
 		this.cleanup();
 	}

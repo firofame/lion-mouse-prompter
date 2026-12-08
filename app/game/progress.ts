@@ -81,7 +81,7 @@ export function migrate(saved: unknown, legacy: unknown): Progress {
 	const st = (s.settings || {}) as Partial<Settings>;
 	p.settings = {
 		speed: num(st.speed, num(old.spd, 5, 1, 10), 1, 10),
-		size: num(st.size, 40, 24, 72),
+		size: num(st.size, num(old.fs, 40, 24, 72), 24, 72),
 		cues: typeof st.cues === "boolean" ? st.cues : old.cues !== false,
 		practiceStep: num(st.practiceStep, num(old.mode, 0, 0, 3), 0, 3),
 	};

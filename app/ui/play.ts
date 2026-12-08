@@ -37,6 +37,7 @@ let shownPts = 0;
 let lastMilestone = 0;
 let shownMiss = 0;
 let finishTimer = 0;
+let resultTimer = 0;
 
 let lion: Buddy;
 let mouse: Buddy;
@@ -150,6 +151,11 @@ function onText(text: string, final: boolean): void {
 	follow();
 	updateScore(true);
 	if (tracker.done && !finishTimer) finishTimer = window.setTimeout(() => finish(true), 1200);
+	else if (!tracker.done && finishTimer) {
+		// a later transcript took back the last words: not finished after all
+		clearTimeout(finishTimer);
+		finishTimer = 0;
+	}
 }
 
 function resetRun(): void {
@@ -159,6 +165,7 @@ function resetRun(): void {
 	shownPts = shownMiss = lastMilestone = 0;
 	clearTimeout(finishTimer);
 	finishTimer = 0;
+	clearTimeout(resultTimer);
 	paint();
 	updateScore(false);
 	$("pScroll").scrollTop = 0;
@@ -199,6 +206,7 @@ function finish(reachedEnd: boolean): void {
 	stopListening();
 	clearTimeout(finishTimer);
 	finishTimer = 0;
+	clearTimeout(resultTimer);
 	const cur = tracker.cur;
 	const counts = reachedEnd || cur >= script.length * FINISH_AT;
 	if (!wasLive || (!counts && cur < 8)) {
@@ -245,7 +253,10 @@ function finish(reachedEnd: boolean): void {
 		lion.say(s.stars >= 2 ? "Hooray!" : "Well done!", 2600);
 		confetti($("pStage"), 20);
 	}
-	setTimeout(() => showResult({ index, step, score: s, outcome, practise }), counts ? 900 : 0);
+	resultTimer = window.setTimeout(
+		() => showResult({ index, step, score: s, outcome, practise }),
+		counts ? 900 : 0,
+	);
 }
 
 export function initPlay(): void {
@@ -322,6 +333,7 @@ export function leavePlay(): void {
 	if (phase === "live" || phase === "starting") stopListening();
 	clearTimeout(finishTimer);
 	finishTimer = 0;
+	clearTimeout(resultTimer);
 	phase = "idle";
 	setStat("");
 	lion.reset();
