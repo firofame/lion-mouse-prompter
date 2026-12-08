@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="Lion &amp; Mouse" />
+		<meta name="theme-color" content="#143223" />
+		<title>Lion and Mouse Forest</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap"
+			rel="stylesheet"
+		/>
+		<script>
+			window.onerror = function (m, u, l, c) {
+				var d = document.getElementById("err");
+				if (d) {
+					d.hidden = false;
+					d.textContent = "Error: " + m + " (line " + l + ":" + c + ")";
+				}
+			};
+		</script>
+	</head>
+	<body>
+		<section id="map" class="screen">
+			<header class="bar">
+				<h1>The Lion &amp; the Mouse<small>Forest Path · say your lines, earn stars!</small></h1>
+				<span class="chip" title="Stars">⭐ <b id="mStars">0</b></span>
+				<button class="btn" id="mBasket">🧺 <b id="mStickers">0</b></button>
+				<button class="btn" id="mPractice">📜 Practice</button>
+			</header>
+			<div id="mapScroll" class="scroll"><div id="forest"></div></div>
+		</section>
+
+		<section id="play" class="screen" hidden>
+			<header class="bar">
+				<button class="btn icon" id="pBack" aria-label="Back">←</button>
+				<div class="ptitle"><b id="pTitle"></b><small id="pStep"></small></div>
+				<div class="sizer">
+					<button class="btn icon" id="pSmaller" aria-label="Smaller text">A−</button
+					><button class="btn icon" id="pBigger" aria-label="Bigger text">A+</button>
+				</div>
+				<div id="score" aria-live="polite">
+					<div class="pts" id="scP">0</div>
+					<div class="row2">
+						<span class="streak">🔥 <b id="scS">0</b></span
+						><span class="mult" id="scM" hidden>×2</span>
+					</div>
+					<div id="scStars"></div>
+				</div>
+			</header>
+			<div id="pStage" class="stage">
+				<div id="pScroll" class="scroll"><div id="pText" class="text"></div></div>
+				<div id="pStat" class="stat" hidden></div>
+			</div>
+			<footer class="pfoot">
+				<div id="pLion" class="buddy lion"></div>
+				<div class="pbtns">
+					<button class="btn hintbtn" id="pHint" disabled>💡 Hint</button>
+					<button class="btn go big" id="pGo"><span class="dot"></span>Start speaking</button>
+					<span id="pMic" class="mic" aria-hidden="true"></span>
+				</div>
+				<div id="pMouse" class="buddy mouse"></div>
+			</footer>
+		</section>
+
+		<section id="practice" class="screen" hidden>
+			<header class="bar">
+				<button class="btn icon" id="prBack" aria-label="Back">←</button>
+				<h1>📜 Practice<small>The words scroll by themselves. No microphone needed.</small></h1>
+				<select id="prPart" class="btn" aria-label="Which part"></select>
+			</header>
+			<div class="stage">
+				<div id="prBar"></div>
+				<div id="prScroll" class="scroll"><div id="prText" class="text prompter"></div></div>
+				<div id="prBeam"></div>
+				<div id="prCount" hidden>3</div>
+			</div>
+			<footer class="prfoot">
+				<button class="btn go" id="prPlay">▶ Start</button>
+				<button class="btn" id="prRestart">⟲ Restart</button>
+				<div class="grp">
+					Speed <button class="btn icon" id="prSpdDn" aria-label="Slower">−</button
+					><output id="prSpd">5</output
+					><button class="btn icon" id="prSpdUp" aria-label="Faster">+</button>
+				</div>
+				<div class="grp">
+					Size <button class="btn icon" id="prSizeDn" aria-label="Smaller">−</button
+					><output id="prSize">40</output
+					><button class="btn icon" id="prSizeUp" aria-label="Bigger">+</button>
+				</div>
+				<div class="seg" id="prMode" role="group" aria-label="Memory step"></div>
+				<button class="btn toggle" id="prCues" aria-pressed="true">🎬 Acting tips</button>
+			</footer>
+		</section>
+
+		<section id="basket" class="screen" hidden>
+			<header class="bar">
+				<button class="btn icon" id="bBack" aria-label="Back">←</button>
+				<h1>🧺 Treasure Basket<small id="bCount"></small></h1>
+			</header>
+			<div class="scroll">
+				<div class="basket">
+					<div class="stats" id="bStats"></div>
+					<div class="sgrid" id="bGrid"></div>
+				</div>
+			</div>
+		</section>
+
+		<div id="modal" hidden role="dialog" aria-modal="true"></div>
+		<div id="err" hidden></div>
+		<script type="module" src="/app/main.ts"></script>
+	</body>
+</html>
