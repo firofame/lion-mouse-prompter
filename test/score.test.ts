@@ -48,6 +48,12 @@ describe("score", () => {
 		expect(s.hints).toBe(1);
 		expect(s.streak).toBe(2);
 	});
+	it("counts a hint even when the hinted word was then missed", () => {
+		const hinted: boolean[] = [];
+		hinted[1] = true;
+		const s = score(["ok", "miss", "ok"], hinted, 3, 1);
+		expect(s.hints).toBe(1);
+	});
 	it("only counts words reached, unless finished", () => {
 		const marks: Mark[] = [...ok(8), "", ""];
 		expect(score(marks, [], 8, 0).pct).toBe(100);

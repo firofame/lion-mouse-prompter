@@ -35,7 +35,8 @@ export interface Score {
 }
 
 /**
- * Scores the words before `upTo`. Hinted words still count as said but earn only a few points
+ * Scores the words before `upTo`. `hints` counts every revealed word, said or not.
+ * Hinted words still count as said but earn only a few points
  * and don't build the streak multiplier. With `finished`, words never reached count as missed.
  */
 export function score(
@@ -56,7 +57,6 @@ export function score(
 		if (k < upTo && marks[k] === "ok") {
 			ok++;
 			if (hinted[k]) {
-				hints++;
 				pts += HINT_POINTS;
 			} else {
 				streak++;
@@ -68,6 +68,8 @@ export function score(
 			streak = 0;
 		}
 	}
+	// every word that was revealed counts as a hint, even if she then skipped it
+	for (let k = 0; k < marks.length; k++) if (hinted[k]) hints++;
 	const pct = ok + miss ? Math.round((ok / (ok + miss)) * 100) : 100;
 	return {
 		points: Math.round(pts * (STEP_X[step] || 1)),
