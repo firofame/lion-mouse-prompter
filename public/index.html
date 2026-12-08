@@ -1,0 +1,533 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#143223">
+<title>Lion and Mouse Prompter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a child's recitation practice, warm and encouraging
+   IDEA a storybook teleprompter in a night forest: the reading line is a golden sunbeam
+   PICTURE the scrolling story itself, large, with speakers coloured lion-gold and mouse-pink
+   COLOUR deep forest green ground, cream ink, lion amber, mouse pink, leaf green accent
+   TYPE Fredoka for titles and controls + Atkinson Hyperlegible for the reading text
+   LAYOUT one screen: slim header, prompter fills the middle, control bar at the bottom; controls wrap to two rows on a phone */
+:root{color-scheme:dark;--bg:#0d2419;--bg2:#143223;--panel:#18392a;--ink:#fdf6e3;--dim:#9fb8a8;--lion:#f6a823;--mouse:#ff9cc0;--leaf:#8fd16a;--line:#2c5a42}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;-webkit-text-size-adjust:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button,select{font:600 15px "Fredoka",system-ui,sans-serif;color:var(--ink)}
+header{display:flex;align-items:center;gap:12px;padding:10px max(4vw,16px,env(safe-area-inset-right,0px)) 10px max(4vw,16px,env(safe-area-inset-left,0px));padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--bg2);border-bottom:1px solid var(--line)}
+header svg{flex:none}
+h1{font:700 clamp(20px,3.4vw,30px)/1.05 "Fredoka",sans-serif;letter-spacing:-.01em;margin:0;flex:1}
+h1 small{display:block;font:500 13px "Fredoka",sans-serif;color:var(--dim);letter-spacing:0;margin-top:3px}
+.stats{display:flex;gap:16px;font:500 14px "Fredoka",sans-serif;color:var(--dim);white-space:nowrap}
+.stats b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+#stage{position:relative;flex:1;min-height:0}
+#bar{position:absolute;left:0;top:0;height:4px;background:var(--leaf);width:0;z-index:3;transition:width .2s linear}
+#scroller{position:absolute;inset:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#text{max-width:980px;margin:0 auto;padding:36vh max(5vw,20px) 60vh}
+#beam{position:absolute;left:0;right:0;top:36%;height:var(--bh,90px);transform:translateY(-12px);pointer-events:none;z-index:2;background:linear-gradient(90deg,transparent,rgba(246,168,35,.10) 12%,rgba(246,168,35,.10) 88%,transparent);border-block:1px solid rgba(246,168,35,.35)}
+#beam::before,#beam::after{content:"";position:absolute;top:50%;margin-top:-11px;border:11px solid transparent}
+#beam::before{left:4px;border-left-color:var(--lion)}
+#beam::after{right:4px;border-right-color:var(--lion)}
+.sec{font:600 15px "Fredoka",sans-serif;color:var(--leaf);margin:1.6em 0 .4em;display:flex;align-items:center;gap:10px}
+.sec::after{content:"";flex:1;height:1px;background:var(--line)}
+.p{font-size:var(--fs,50px);line-height:1.38;margin:0 0 .75em;opacity:.38;transition:opacity .25s;cursor:pointer;border-radius:10px}
+.p.on{opacity:1}
+.p.big{font-weight:700}
+.cue{display:none;font:500 14px "Fredoka",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:2px 12px;margin-bottom:6px;width:max-content;max-width:100%}
+.cues .cue{display:block}
+.lion .q{color:var(--lion)}
+.mouse .q{color:var(--mouse)}
+.p.moral{color:var(--leaf)}
+.h{color:transparent;text-decoration:underline;text-decoration-color:rgba(253,246,227,.45);text-decoration-thickness:2px;text-underline-offset:.15em}
+.p.peek .h{color:inherit;text-decoration:none}
+#count{position:absolute;inset:0;display:grid;place-items:center;z-index:4;background:rgba(13,36,25,.7);font:700 min(40vw,220px) "Fredoka",sans-serif;color:var(--lion)}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;font:500 14px "Fredoka",sans-serif;background:var(--panel);border:1px solid var(--line);color:var(--dim);padding:6px 14px;border-radius:99px;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
+footer{background:var(--bg2);border-top:1px solid var(--line);padding:10px max(4vw,16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(4vw,16px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.btn:hover{border-color:var(--leaf)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--leaf);outline-offset:2px}
+.btn:active{transform:translateY(1px)}
+#play{min-width:120px;background:var(--lion);border-color:var(--lion);color:#2a1a00;font-size:18px}
+.grp{display:flex;align-items:center;gap:8px;font:500 14px "Fredoka",sans-serif;color:var(--dim)}
+.grp output{color:var(--ink);min-width:2.2em;font-variant-numeric:tabular-nums}
+input[type=range]{appearance:none;-webkit-appearance:none;width:120px;height:44px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--lion);border:3px solid var(--bg)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--lion);border:3px solid var(--bg)}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{min-height:44px;padding:0 12px;background:var(--panel);border:0;border-right:1px solid var(--line);cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--leaf);color:#0d2419}
+.chk{display:flex;align-items:center;gap:8px;font:500 15px "Fredoka",sans-serif;cursor:pointer;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--leaf)}
+.push{margin-left:auto;display:flex;gap:8px}
+#listen{border-color:var(--mouse)}
+#listen.on{background:var(--mouse);color:#3a0a1c}
+#listen .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mouse);margin-right:8px;vertical-align:1px}
+#listen.on .dot{background:#3a0a1c;transform:scale(var(--lv,1))}
+#stat{position:absolute;left:50%;bottom:14px;z-index:4;transform:translateX(-50%);z-index:3;font:600 15px "Fredoka",sans-serif;background:var(--panel);border:1px solid var(--mouse);color:var(--ink);padding:6px 16px;border-radius:99px;max-width:calc(100% - 32px);text-align:center}
+.w.ok{color:var(--leaf)}
+.w.ok .h,.w.miss .h,.w.hint .h{color:inherit;text-decoration:none}
+.w.miss{color:#ff7a7a;text-decoration:underline wavy #ff7a7a;text-decoration-thickness:2px;text-underline-offset:.2em}
+.w.hint{color:var(--lion)}
+.w.next{box-shadow:0 4px 0 -1px var(--lion)}
+#sum{position:absolute;inset:0;z-index:5;background:rgba(13,36,25,.94);overflow-y:auto;padding:28px max(5vw,16px)}
+#sum .card{max-width:720px;margin:0 auto;background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:24px}
+#sum h2{font:700 clamp(26px,4vw,38px)/1.1 "Fredoka",sans-serif;margin:0 0 6px}
+#sum .score{font:700 clamp(44px,8vw,72px)/1 "Fredoka",sans-serif;color:var(--leaf);margin:12px 0 4px}
+#sum ul{padding-left:20px;margin:10px 0 18px;font-size:18px}
+#sum li{margin:6px 0}
+#sum li b{color:#ff7a7a}
+#sum .row{display:flex;flex-wrap:wrap;gap:10px}
+#score{position:absolute;right:max(3vw,12px);top:14px;z-index:4;background:var(--bg2);border:2px solid var(--lion);border-radius:18px;padding:8px 16px 10px;min-width:150px;text-align:center;font-family:"Fredoka",sans-serif;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+#score .pts{font:700 40px/1 "Fredoka",sans-serif;color:var(--lion);font-variant-numeric:tabular-nums}
+#score .pts.bump{animation:bump .35s ease-out}
+#score .lbl{font:500 13px "Fredoka",sans-serif;color:var(--dim)}
+#score .row2{display:flex;justify-content:center;gap:12px;margin-top:4px;font:600 15px "Fredoka",sans-serif;white-space:nowrap}
+#score .streak b{color:var(--mouse)}
+#score .mult{background:var(--mouse);color:#3a0a1c;border-radius:99px;padding:0 8px}
+#score .stars{font-size:22px;letter-spacing:2px;color:#4a6b58;line-height:1.2;margin-top:2px}
+#score .stars i{font-style:normal}
+#score .stars i.on{color:var(--lion)}
+.pop{position:absolute;z-index:5;font:700 22px "Fredoka",sans-serif;color:var(--leaf);pointer-events:none;animation:pop .9s ease-out forwards}
+#combo{position:absolute;left:50%;top:38%;z-index:5;transform:translate(-50%,-50%);font:700 clamp(34px,7vw,64px)/1 "Fredoka",sans-serif;color:var(--mouse);text-align:center;pointer-events:none;text-shadow:0 4px 0 #3a0a1c;animation:combo 1.4s ease-out forwards;white-space:nowrap}
+@keyframes bump{0%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes pop{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-46px)}}
+@keyframes combo{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}70%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-80%) scale(1)}}
+#stat:not([hidden])~#hint{display:none}
+#sum .best{font:600 18px "Fredoka",sans-serif;color:var(--mouse);margin:0 0 8px}
+#sum .bigstars{font-size:42px;letter-spacing:6px;color:#4a6b58}
+#sum .bigstars i{font-style:normal}
+#sum .bigstars i.on{color:var(--lion)}
+@media(prefers-reduced-motion:reduce){#score .pts.bump,.pop,#combo{animation:none}.pop{display:none}}
+@media(max-width:700px){#score{min-width:0;padding:6px 10px 8px}#score .pts{font-size:28px}#score .stars{font-size:17px}}
+@media(max-width:700px){.stats{display:none}.push{margin-left:0}footer{gap:8px 12px}input[type=range]{width:90px}#hint{display:none}}
+@media(prefers-reduced-motion:reduce){.p,#bar{transition:none}}
+</style>
+</head><body>
+
+<header>
+  <svg width="74" height="44" viewBox="0 0 74 44" aria-hidden="true">
+    <g transform="translate(22 22)">
+      <g fill="#c96f12"><circle r="20"/></g>
+      <g fill="#e08a1a"><circle cx="0" cy="-15" r="7"/><circle cx="13" cy="-8" r="7"/><circle cx="13" cy="8" r="7"/><circle cx="0" cy="15" r="7"/><circle cx="-13" cy="8" r="7"/><circle cx="-13" cy="-8" r="7"/></g>
+      <circle r="13" fill="#f6a823"/>
+      <circle cx="-5" cy="-3" r="2" fill="#2a1a00"/><circle cx="5" cy="-3" r="2" fill="#2a1a00"/>
+      <path d="M-3 3h6l-3 3z" fill="#2a1a00"/><path d="M-4 8q4 3 8 0" stroke="#2a1a00" stroke-width="1.6" fill="none"/>
+    </g>
+    <g transform="translate(58 28)">
+      <circle cx="-7" cy="-9" r="6" fill="#c7b8bf"/><circle cx="-7" cy="-9" r="3.2" fill="#ff9cc0"/>
+      <circle cx="6" cy="-9" r="6" fill="#c7b8bf"/><circle cx="6" cy="-9" r="3.2" fill="#ff9cc0"/>
+      <ellipse rx="10" ry="9" fill="#d9cdd2"/>
+      <circle cx="-3.5" cy="-1" r="1.6" fill="#1a1013"/><circle cx="3.5" cy="-1" r="1.6" fill="#1a1013"/>
+      <circle cy="4" r="2" fill="#ff6f9f"/>
+    </g>
+  </svg>
+  <h1>The Lion and the Mouse<small>Practice prompter · tap any line to jump there</small></h1>
+  <div class="stats"><div>Time<b id="tm">0:00</b></div><div>Practised<b id="runs">0</b></div></div>
+</header>
+
+<div id="stage">
+  <div id="bar"></div>
+  <div id="scroller"><div id="text"></div></div>
+  <div id="beam"></div>
+  <div id="count" hidden>3</div>
+  <div id="stat" hidden></div>
+  <div id="score" hidden aria-live="polite">
+    <div class="lbl">Score</div>
+    <div class="pts" id="scP">0</div>
+    <div class="row2"><span class="streak">Streak <b id="scS">0</b></span><span class="mult" id="scM" hidden>×2</span></div>
+    <div class="stars" id="scStars"><i>★</i><i>★</i><i>★</i></div>
+  </div>
+  <div id="sum" hidden><div class="card">
+    <h2 id="sumT">Well done!</h2>
+    <div class="bigstars" id="sumStars"><i>★</i><i>★</i><i>★</i></div>
+    <div class="score" id="sumS">0</div>
+    <div class="best" id="sumB"></div>
+    <div id="sumD"></div>
+    <ul id="sumL"></ul>
+    <div class="row"><button class="btn" id="sumAgain">Try again from the top</button><button class="btn" id="sumClose">Close</button></div>
+  </div></div>
+  <div id="err" hidden style="position:absolute;left:16px;right:16px;top:16px;z-index:9;background:#7a1020;color:#fff;padding:12px;border-radius:10px;font:15px sans-serif"></div>
+  <div id="hint">Listen to me = say it aloud and it follows you · Space = play/pause · ↑↓ speed · + − size · M memory mode</div>
+</div>
+
+<footer>
+  <button class="btn" id="play">▶ Start</button>
+  <button class="btn" id="listen" title="Say the speech out loud and the prompter follows you"><span class="dot"></span>Listen to me</button>
+  <button class="btn" id="restart" title="Back to the beginning">⟲ Restart</button>
+  <label class="grp" for="spd">Speed <input type="range" id="spd" min="1" max="10" value="6"><output id="spdo">6</output></label>
+  <label class="grp" for="fs">Size <input type="range" id="fs" min="24" max="72" step="2" value="50"><output id="fso">50</output></label>
+  <div class="grp">Memory
+    <div class="seg" id="mode" role="group" aria-label="Memory mode">
+      <button data-m="0" aria-pressed="false">All words</button>
+      <button data-m="1" aria-pressed="true">Half</button>
+      <button data-m="2" aria-pressed="false">First letters</button>
+      <button data-m="3" aria-pressed="false">Hidden</button>
+    </div>
+  </div>
+  <label class="chk"><input type="checkbox" id="cues" checked> Acting tips</label>
+  <div class="push"><button class="btn" id="full">⛶ Full screen</button></div>
+</footer>
+
+<script>
+window.onerror=function(m,u,l,c,e){var d=document.getElementById("err");if(d){d.hidden=false;d.textContent="Error: "+m+" (line "+l+":"+c+")"}};
+</script>
+<script>
+(function(){"use strict";
+const S=[
+ {s:"Opening"},
+ {t:"Good morning, respected judges, teachers and my dear friends!",c:"Big smile, look at the audience"},
+ {t:"Have you ever wondered how a tiny mouse could save a mighty lion?",c:"Ask it like a real question"},
+ {t:"Come! Let me take you into the forest with the story of “The Lion and the Mouse!”",c:"Wave your hand: come along!"},
+ {t:"Once upon a time...",c:"Slow and soft"},
+ {s:"The story"},
+ {t:"Once upon a time, in a deep green forest, there lived a big and mighty lion. He was the king of the jungle. All the animals were afraid of him."},
+ {t:"One sunny afternoon, the lion was sleeping peacefully under a big tree. Suddenly, a little mouse came running and jumping over the lion's body.",c:"Quiet for sleeping, quick for running"},
+ {t:"The lion woke up with a loud roar!"},
+ {t:"“ROARRR! Who disturbed my sleep?” shouted the lion.",w:"lion",b:1,c:"Big, loud lion voice!"},
+ {t:"He caught the little mouse with his huge paw.",c:"Show the big paw"},
+ {t:"The poor mouse trembled with fear and cried, “Oh, dear King Lion! Please don't eat me! I am very small. Please let me go. One day, I may help you!”",w:"mouse",c:"Small, shaky mouse voice"},
+ {t:"The lion laughed loudly."},
+ {t:"“Ha! Ha! Ha! You are so tiny! How can such a little mouse help a mighty lion like me?”",w:"lion",c:"Laugh! Hands on tummy"},
+ {t:"But the lion felt kind and let the mouse go."},
+ {t:"The mouse happily ran away, saying, “Thank you, King Lion! I will never forget your kindness!”",w:"mouse",c:"Happy mouse voice"},
+ {t:"A few days later, the lion was walking through the forest. Suddenly, he got caught in a hunter's net!",c:"Surprised face on “suddenly”"},
+ {t:"He tried to escape, but the net was very strong. He pulled and pulled, but he could not get free.",c:"Pull with your arms"},
+ {t:"The lion roared loudly, “HELP! HELP! Somebody, please help me!”",w:"lion",b:1,c:"Loud and worried"},
+ {t:"The little mouse heard the lion's roar and quickly came running."},
+ {t:"When he saw the lion, he said, “Don't worry, my dear King! I will help you!”",w:"mouse",c:"Brave little voice"},
+ {t:"The little mouse began to bite the strong ropes with his tiny, sharp teeth."},
+ {t:"Nibble, nibble, nibble!",b:1,c:"Act out nibbling with your fingers"},
+ {t:"Soon, the ropes broke, and the lion was free!",c:"Arms open wide: free!"},
+ {t:"The lion looked at the little mouse and said, “Thank you, my little friend! I was wrong to think you were too small to help me.”",w:"lion",c:"Gentle lion voice"},
+ {t:"The mouse smiled and replied, “Even the smallest friend can be a great help!”",w:"mouse",c:"Smile!"},
+ {t:"From that day onwards, the lion and the mouse became the best of friends."},
+ {s:"Moral"},
+ {t:"Moral: Kindness is never wasted. Even the smallest creature can make a big difference.",m:1,c:"Slow and clear, look at the judges"},
+ {t:"Thank you!",b:1,c:"Smile and bow"}
+];
+const $=id=>document.getElementById(id);
+const sc=$("scroller"),tx=$("text"),play=$("play");
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let st={spd:6,fs:50,mode:1,cues:true,runs:0};
+try{const r1=JSON.parse(localStorage.getItem("lm-prompter")||"{}").runs||0,r2=JSON.parse(localStorage.getItem("lm-prompter2")||"{}").runs||0;st.runs=Math.max(r1,r2);Object.assign(st,JSON.parse(localStorage.getItem("lm-prompter3")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("lm-prompter3",JSON.stringify(st))}catch(e){}};
+
+function words(t,pi){
+  // hide letters per memory mode, keeping word shapes so lines don't jump
+  let wi=0;
+  return t.split(/(\s+)/).map(tok=>{
+    if(/^\s+$/.test(tok)||!tok)return tok;
+    const i=wi++;
+    const m=tok.match(/^([^A-Za-z]*)([A-Za-z'’]+)(.*)$/);
+    if(!m)return esc(tok);
+    const [,pre,w,post]=m;
+    const k=WORDS.length;WORDS.push(norm(w));
+    const open='<span class="w" data-k="'+k+'">',close='</span>';
+    let inner=esc(w);
+    if(st.mode===1)inner=(i+pi)%2?'<span class="h">'+esc(w)+'</span>':esc(w);
+    else if(st.mode===2)inner=esc(w[0])+(w.length>1?'<span class="h">'+esc(w.slice(1))+'</span>':'');
+    else if(st.mode===3)inner='<span class="h">'+esc(w)+'</span>';
+    return esc(pre)+open+inner+close+esc(post);
+  }).join('');
+}
+// lower-case, straight apostrophes, letters only, repeated letters squashed (roarrr = roar)
+function norm(w){return w.toLowerCase().replace(/’/g,"'").replace(/[^a-z']/g,'').replace(/'/g,'').replace(/(.)\1+/g,'$1')}
+let WORDS=[],wordEls=[],mark=[];
+function quotes(html){return html.replace(/(“[\s\S]*?”)/g,'<span class="q">$1</span>')}
+function drawStory(){
+  let pi=0;WORDS=[];
+  tx.innerHTML=S.map(x=>x.s?'<div class="sec">'+esc(x.s)+'</div>':
+    '<div class="p'+(x.w?' '+x.w:'')+(x.b?' big':'')+(x.m?' moral':'')+'" data-i="'+(pi++)+'">'+
+    (x.c?'<div class="cue">'+esc(x.c)+'</div>':'')+quotes(words(x.t,pi))+'</div>').join('');
+  tx.classList.toggle('cues',st.cues);
+  wordEls=Array.prototype.slice.call(tx.querySelectorAll('.w'));
+  paintMarks();
+  hiLine();
+}
+function paintMarks(){
+  for(let k=0;k<wordEls.length;k++){
+    let c=mark[k]||(hinted[k]?'hint':'');
+    if(listening&&k===cur)c+=' next';
+    const el=wordEls[k];if(el.dataset.m!==c){el.className='w'+(c?' '+c:'');el.dataset.m=c}
+  }
+}
+let listening=false,cur=0,segStart=0,listenFrom=0,hinted={};
+
+// scrolling
+let playing=false,pos=0,last=0,lastSet=-1,elapsed=0,raf=0;
+const pxps=()=>st.spd*st.fs*0.11; // pixels per second scales with text size
+function stepIt(t){
+  if(!playing)return;
+  const dt=Math.min(.1,(t-last)/1000);last=t;
+  if(Math.abs(sc.scrollTop-lastSet)>2)pos=sc.scrollTop; // follow manual scrolling
+  pos+=pxps()*dt;sc.scrollTop=pos;lastSet=sc.scrollTop;
+  elapsed+=dt;showTime();
+  if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2){pauseIt();st.runs++;save();$("runs").textContent=st.runs;play.textContent="▶ Again";return}
+  raf=requestAnimationFrame(stepIt);
+}
+function showTime(){const s=Math.floor(elapsed);$("tm").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function startIt(){
+  if(playing)return;
+  const c=$("count");let n=3;c.hidden=false;c.textContent=n;play.textContent="⏸ Pause";playing=true;
+  const go=()=>{if(!playing){c.hidden=true;return}
+    n--;if(n>0){c.textContent=n;setTimeout(go,700)}else{c.hidden=true;pos=sc.scrollTop;lastSet=pos;last=performance.now();raf=requestAnimationFrame(stepIt)}};
+  setTimeout(go,700);
+}
+function pauseIt(){playing=false;cancelAnimationFrame(raf);$("count").hidden=true;play.textContent="▶ Play"}
+play.onclick=()=>playing?pauseIt():startIt();
+$("restart").onclick=()=>{pauseIt();sc.scrollTop=0;elapsed=0;showTime();play.textContent="▶ Start";
+  mark=[];hinted={};cur=segStart=listenFrom=0;paintMarks();$("score").hidden=!listening;if(listening){followWord();shown=0;updateScore(false)}};
+
+// highlight the paragraph on the golden reading line
+function hiLine(){
+  const beam=$("beam").getBoundingClientRect(),y=beam.top+20;
+  let best=null,bd=1e9;
+  tx.querySelectorAll('.p').forEach(p=>{const r=p.getBoundingClientRect();const d=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0;if(d<bd){bd=d;best=p}});
+  tx.querySelectorAll('.p.on').forEach(p=>p!==best&&p.classList.remove('on'));
+  best&&best.classList.add('on');
+  const max=sc.scrollHeight-sc.clientHeight;$("bar").style.width=(max>0?sc.scrollTop/max*100:0)+"%";
+}
+sc.addEventListener('scroll',hiLine,{passive:true});
+tx.addEventListener('click',e=>{
+  const p=e.target.closest('.p');if(!p)return;
+  if(listening){const w=p.querySelector('.w');if(w){cur=segStart=+w.dataset.k;paintMarks();followWord()}return}
+  if(st.mode&&p.classList.contains('on')){p.classList.toggle('peek');return} // tap current line to peek
+  const beam=$("beam").getBoundingClientRect();
+  sc.scrollTop+=p.getBoundingClientRect().top-beam.top-14;pos=sc.scrollTop;lastSet=pos;
+});
+
+// controls
+const spd=$("spd"),fs=$("fs");
+function syncUI(){
+  spd.value=st.spd;$("spdo").textContent=st.spd;fs.value=st.fs;$("fso").textContent=st.fs;
+  document.documentElement.style.setProperty('--fs',st.fs+'px');
+  document.documentElement.style.setProperty('--bh',Math.round(st.fs*1.38+24)+'px');
+  $("cues").checked=st.cues;$("runs").textContent=st.runs;
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===st.mode));
+}
+spd.oninput=()=>{st.spd=+spd.value;syncUI();save()};
+fs.oninput=()=>{const r=sc.scrollTop/(sc.scrollHeight||1);st.fs=+fs.value;syncUI();sc.scrollTop=r*sc.scrollHeight;pos=sc.scrollTop;save();hiLine()};
+$("mode").onclick=e=>{const b=e.target.closest('button');if(!b)return;st.mode=+b.dataset.m;syncUI();drawStory();save()};
+$("cues").onchange=e=>{st.cues=e.target.checked;tx.classList.toggle('cues',st.cues);save();hiLine()};
+$("full").onclick=()=>{try{const d=document,el=d.documentElement;const on=d.fullscreenElement||d.webkitFullscreenElement;const r=on?(d.exitFullscreen||d.webkitExitFullscreen).call(d):(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(r&&r.catch)r.catch(()=>{})}catch(e){}};
+if(!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen))$("full").hidden=true;
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.target.type==='range'&&/Arrow/.test(e.key))return;
+  if(e.key===' '){e.preventDefault();if(!listening)playing?pauseIt():startIt()}
+  else if(e.key==='ArrowUp'){e.preventDefault();st.spd=Math.min(10,st.spd+1);syncUI();save()}
+  else if(e.key==='ArrowDown'){e.preventDefault();st.spd=Math.max(1,st.spd-1);syncUI();save()}
+  else if(e.key==='+'||e.key==='='){fs.value=st.fs+4;fs.oninput()}
+  else if(e.key==='-'){fs.value=st.fs-4;fs.oninput()}
+  else if(e.key==='m'||e.key==='M'){st.mode=(st.mode+1)%4;syncUI();drawStory();save()}
+  else if(e.key==='r'||e.key==='R'){$("restart").onclick()}
+});
+addEventListener('resize',hiLine);
+
+// ---- Listen to me: Gemini transcribes her voice, the page checks it against the script ----
+const WS_URL="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
+let ws=null,ctx=null,stream=null,proc=null,lastProgress=0,hintTimer=0,tentMax=0;
+const stat=$("stat"),lbtn=$("listen");
+function setStat(t){stat.hidden=!t;stat.textContent=t||''}
+function lev(a,b){
+  if(Math.abs(a.length-b.length)>2)return 9;
+  let prev=[];for(let j=0;j<=b.length;j++)prev[j]=j;
+  for(let i=1;i<=a.length;i++){const row=[i];for(let j=1;j<=b.length;j++)row[j]=Math.min(prev[j]+1,row[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=row}
+  return prev[b.length];
+}
+function same(h,w){
+  if(!h||!w)return false;if(h===w)return true;
+  if(h.length>=3&&w.length>=3&&lev(h,w)<=(w.length>5?2:1))return true;
+  return (w.length>=4&&h.indexOf(w)===0)||(h.length>=4&&w.indexOf(h)===0);
+}
+// walk the heard words forward through the script; skipped script words become "miss"
+function align(heard,from){
+  let p=from;const N=WORDS.length;
+  for(let i=0;i<heard.length&&p<N;i++){
+    const h=heard[i];if(!h)continue;
+    const win=h.length<=2?3:8;let j=-1;
+    for(let q=p;q<Math.min(N,p+win);q++)if(same(h,WORDS[q])){j=q;break}
+    if(j<0&&h.length>=4&&heard[i+1])for(let q=p+win;q<Math.min(N-1,p+60);q++)if(same(h,WORDS[q])&&same(heard[i+1],WORDS[q+1])){j=q;break}
+    if(j<0)continue;
+    for(let q=p;q<j;q++)mark[q]='miss';
+    mark[j]='ok';p=j+1;
+  }
+  return p;
+}
+function heardText(text,final){
+  const heard=String(text||'').split(/\s+/).map(norm);
+  for(let k=segStart;k<tentMax;k++)mark[k]='';
+  const before=cur;
+  cur=align(heard,segStart);tentMax=Math.max(tentMax,cur);
+  if(final){segStart=cur;tentMax=cur}
+  if(cur!==before)lastProgress=Date.now();
+  const tail=String(text||'').trim().split(/\s+/).slice(-7).join(' ');
+  if(tail)setStat('Heard: …'+tail);
+  paintMarks();followWord();updateScore(true);
+  if(cur>=WORDS.length)setTimeout(()=>{if(listening)stopListen(true)},1200);
+}
+function followWord(){
+  const el=wordEls[Math.min(cur,wordEls.length-1)];if(!el)return;
+  const beam=$("beam").getBoundingClientRect();
+  const top=sc.scrollTop+el.getBoundingClientRect().top-beam.top-10;
+  if(Math.abs(top-sc.scrollTop)>4){try{sc.scrollTo({top:top,behavior:'smooth'})}catch(e){sc.scrollTop=top}}
+}
+function b64(i16){
+  const bytes=new Uint8Array(i16.buffer);let bin='';
+  for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(bin);
+}
+function startAudio(){
+  const src=ctx.createMediaStreamSource(stream);
+  proc=ctx.createScriptProcessor(4096,1,1);
+  const mute=ctx.createGain();mute.gain.value=0;
+  src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
+  const ratio=ctx.sampleRate/16000;let acc=0,sum=0,cnt=0,out=[];
+  proc.onaudioprocess=e=>{
+    const inp=e.inputBuffer.getChannelData(0);let peak=0;
+    for(let i=0;i<inp.length;i++){
+      const v=inp[i];sum+=v;cnt++;acc+=1;if(v>peak)peak=v;
+      if(acc>=ratio){acc-=ratio;out.push(sum/cnt);sum=0;cnt=0}
+    }
+    lbtn.style.setProperty('--lv',(1+Math.min(1,peak*4)).toFixed(2));
+    if(out.length>=1600&&ws&&ws.readyState===1){
+      const i16=new Int16Array(out.length);
+      for(let i=0;i<out.length;i++){const s=Math.max(-1,Math.min(1,out[i]));i16[i]=s<0?s*0x8000:s*0x7fff}
+      out=[];
+      ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(i16),mimeType:"audio/pcm;rate=16000"}}}));
+    }
+  };
+}
+async function startListen(){
+  pauseIt();play.disabled=true;
+  listening=true;lbtn.classList.add('on');lbtn.lastChild.textContent='Stop listening';
+  setStat('Getting the microphone ready…');
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    ctx=new AC();if(ctx.resume)ctx.resume();
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser cannot use the microphone here.');
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+    if(!listening)return cleanup();
+    setStat('Connecting…');
+    const r=await fetch('/token',{method:'POST'});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.token)throw new Error(j.error||('Could not get a session ('+r.status+')'));
+    if(!listening)return cleanup();
+    ws=new WebSocket(WS_URL+encodeURIComponent(j.token));ws.binaryType='arraybuffer';
+    ws.onopen=()=>ws.send(JSON.stringify({setup:{model:j.model,generationConfig:{responseModalities:["TEXT"]},inputAudioTranscription:{languageCodes:["en-IN"]}}}));
+    ws.onmessage=e=>{
+      let d;try{d=JSON.parse(typeof e.data==='string'?e.data:new TextDecoder().decode(e.data))}catch(x){return}
+      if(d.setupComplete){
+        startAudio();lastProgress=Date.now();
+        // start from the line on the golden beam
+        const on=tx.querySelector('.p.on .w');cur=segStart=tentMax=listenFrom=on?+on.dataset.k:0;
+        for(let k=cur;k<WORDS.length;k++){mark[k]='';delete hinted[k]}
+        paintMarks();followWord();shown=0;lastStreakShown=0;updateScore(false);$("score").hidden=false;
+        setStat('Listening… start speaking');return;
+      }
+      const s=d.serverContent;if(!s)return;
+      if(s.interimInputTranscription)heardText(s.interimInputTranscription.text,false);
+      if(s.inputTranscription)heardText(s.inputTranscription.text,true);
+    };
+    ws.onerror=()=>{};
+    ws.onclose=e=>{if(listening)stopListen(false,'Connection ended'+(e.reason?': '+e.reason:' ('+e.code+')')+'. Tap Listen to start again.')};
+    hintTimer=setInterval(()=>{
+      if(!listening||!proc||cur>=WORDS.length)return;
+      if(Date.now()-lastProgress>4500){hinted[cur]=1;hinted[cur+1]=1;lastProgress=Date.now();paintMarks();setStat('Hint: the next words are shown in gold')}
+    },500);
+  }catch(err){
+    stopListen(false,(err&&err.name==='NotAllowedError')?'Microphone blocked. Allow it in Settings › Safari › Microphone, then try again.':'Could not start: '+(err&&err.message||err));
+  }
+}
+function cleanup(){
+  clearInterval(hintTimer);
+  try{if(proc){proc.onaudioprocess=null;proc.disconnect()}}catch(e){}
+  try{if(stream)stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  try{if(ctx&&ctx.close)ctx.close()}catch(e){}
+  try{if(ws){ws.onclose=null;if(ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}));ws.close()}}catch(e){}
+  ws=ctx=stream=proc=null;
+}
+function stopListen(done,msg){
+  listening=false;cleanup();
+  lbtn.classList.remove('on');lbtn.lastChild.textContent='Listen to me';play.disabled=false;
+  paintMarks();setStat(msg||'');
+  if(msg)setTimeout(()=>{if(!listening&&stat.textContent===msg)setStat('')},8000);
+  if(done||cur-listenFrom>=8)showSummary(done);
+}
+// ---- live score: 10 points a word, streak multiplier, harder memory modes pay more ----
+const MODE_X=[1,1.5,2,3],MODE_NAMES=['All words','Half','First letters','Hidden'];
+let shown=0,lastStreakShown=0;
+function streakX(n){return n>=50?4:n>=25?3:n>=10?2:1}
+function calcScore(){
+  let pts=0,streak=0,bestStreak=0,ok=0,miss=0;
+  for(let k=listenFrom;k<cur;k++){
+    if(mark[k]==='ok'){ok++;streak++;bestStreak=Math.max(bestStreak,streak);pts+=hinted[k]?3:10*streakX(streak)}
+    else{miss++;streak=0}
+  }
+  return {pts:Math.round(pts*MODE_X[st.mode]),streak:streak,bestStreak:bestStreak,ok:ok,miss:miss};
+}
+function paintStars(el,pct){
+  const n=pct>=95?3:pct>=80?2:pct>=60?1:0;
+  Array.prototype.forEach.call(el.children,(s,i)=>s.className=i<n?'on':'');
+}
+function updateScore(fx){
+  const r=calcScore(),P=$("scP");
+  P.textContent=r.pts.toLocaleString();
+  $("scS").textContent=r.streak;
+  const x=streakX(r.streak);$("scM").hidden=x<2;$("scM").textContent='×'+x;
+  paintStars($("scStars"),r.ok+r.miss?r.ok/(r.ok+r.miss)*100:100);
+  if(fx&&r.pts>shown){
+    P.classList.remove('bump');void P.offsetWidth;P.classList.add('bump');
+    const box=$("score"),pop=document.createElement('div');pop.className='pop';pop.textContent='+'+(r.pts-shown);
+    pop.style.right=(parseFloat(getComputedStyle(box).right)+box.offsetWidth+8)+'px';pop.style.top=(box.offsetTop+24)+'px';
+    $("stage").appendChild(pop);setTimeout(()=>pop.remove(),950);
+  }
+  const hit=[10,25,50,100,200].filter(m=>m<=r.streak).pop()||0; // highest milestone reached
+  if(hit<lastStreakShown)lastStreakShown=hit; // streak was broken
+  if(fx&&hit>lastStreakShown){
+    lastStreakShown=hit;const c=document.createElement('div');c.id='combo';
+    c.textContent=hit+' in a row!'+(hit<=50?' ×'+streakX(hit):'');
+    const old=$("combo");if(old)old.remove();$("stage").appendChild(c);setTimeout(()=>c.remove(),1450);
+  }
+  shown=r.pts;
+}
+function showSummary(done){
+  let ok=0,miss=0;const groups=[];let g=null;
+  for(let k=listenFrom;k<cur;k++){
+    if(mark[k]==='ok'){ok++;g=null}
+    else{miss++;if(!g){g=[];groups.push(g)}g.push(k)}
+  }
+  const total=ok+miss,pct=total?Math.round(ok/total*100):0;
+  if(done){st.runs++;save();$("runs").textContent=st.runs}
+  $("sumT").textContent=pct>=95?'Brilliant, you know it by heart!':pct>=80?'Great job!':pct>=60?'Good try, keep practising!':'Keep going, you are learning it!';
+  const sc2=calcScore();
+  $("sumS").textContent=sc2.pts.toLocaleString()+' points';
+  const key='m'+st.mode,prev=(st.best&&st.best[key])||0;
+  if(!st.best)st.best={};
+  if(sc2.pts>prev){st.best[key]=sc2.pts;save()}
+  $("sumB").textContent=(sc2.pts>prev&&prev>0?'New best score! ':'')+'Best in '+MODE_NAMES[st.mode]+' mode: '+Math.max(prev,sc2.pts).toLocaleString()+' · longest streak '+sc2.bestStreak+' words'+(MODE_X[st.mode]>1?' · '+MODE_NAMES[st.mode]+' gives ×'+MODE_X[st.mode]+' points':'');
+  paintStars($("sumStars"),pct);
+  $("sumD").textContent=pct+'% correct. You said '+ok+' of '+total+' words'+(done?' and reached the end.':' before stopping.')+(groups.length?' Words to practise:':'');
+  const word=k=>wordEls[k]?wordEls[k].textContent:'';
+  $("sumL").innerHTML=groups.slice(0,12).map(gr=>{
+    const a=gr[0],z=gr[gr.length-1];
+    const before=[a-2,a-1].filter(k=>k>=0).map(word).join(' ');
+    const after=[z+1,z+2].filter(k=>k<WORDS.length).map(word).join(' ');
+    return '<li>…'+esc(before)+' <b>'+esc(gr.map(word).join(' '))+'</b> '+esc(after)+'…</li>';
+  }).join('')+(groups.length>12?'<li>and '+(groups.length-12)+' more</li>':'');
+  $("sum").hidden=false;
+}
+lbtn.onclick=()=>listening?stopListen(false):startListen();
+$("sumClose").onclick=()=>{$("sum").hidden=true};
+window.__lm={heard:(t,f)=>{listening=true;heardText(t,f)},state:()=>({cur:cur,mark:mark.slice(0,40),N:WORDS.length}),sum:()=>{listening=false;showSummary(false)}};
+$("sumAgain").onclick=()=>{$("sum").hidden=true;$("restart").onclick();startListen()};
+syncUI();drawStory();
+})();
+</script>
+</body></html>
