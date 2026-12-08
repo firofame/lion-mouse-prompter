@@ -23,21 +23,18 @@ function b64(i16: Int16Array): string {
 	return btoa(bin);
 }
 
+/** One listening session. Make a new one for each run, so a stopped session can never touch the next. */
 export class Listener {
 	private ws: WebSocket | null = null;
 	private ctx: AudioContext | null = null;
 	private stream: MediaStream | null = null;
 	private proc: ScriptProcessorNode | null = null;
 	active = false;
-	/** Bumped on every start and stop, so a stopped attempt that is still awaiting can't carry on. */
-	private gen = 0;
 
 	constructor(private h: ListenHandlers) {}
 
 	/** Call straight from a tap so iOS lets the audio start. */
 	async start(): Promise<void> {
-		const g = ++this.gen;
-		const current = () => this.active && g === this.gen;
 		this.active = true;
 		this.h.onStatus("Getting the microphone ready…");
 		try {
@@ -51,9 +48,8 @@ export class Listener {
 			const stream = await navigator.mediaDevices.getUserMedia({
 				audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
 			});
-			// stopped (and maybe restarted) while waiting: release only this attempt's mic
-			if (!current()) return stream.getTracks().forEach((t) => t.stop());
 			this.stream = stream;
+			if (!this.active) return this.cleanup();
 			this.h.onStatus("Connecting…");
 			const r = await fetch("/token", { method: "POST" });
 			const j = (await r.json().catch(() => ({}))) as {
@@ -63,12 +59,10 @@ export class Listener {
 			};
 			if (!r.ok || !j.token)
 				throw new Error(j.error || "Could not get a session (" + r.status + ")");
-			if (!current()) return; // stop() already released this attempt
+			if (!this.active) return this.cleanup();
 			const ws = (this.ws = new WebSocket(WS_URL + encodeURIComponent(j.token)));
 			ws.binaryType = "arraybuffer";
-			// every socket callback checks it still belongs to the current start
 			ws.onopen = () =>
-				current() &&
 				ws.send(
 					JSON.stringify({
 						setup: {
@@ -79,7 +73,7 @@ export class Listener {
 					}),
 				);
 			ws.onmessage = (e) => {
-				if (!current()) return;
+				if (!this.active) return;
 				let d: {
 					setupComplete?: unknown;
 					serverContent?: {
@@ -106,11 +100,11 @@ export class Listener {
 			};
 			ws.onerror = () => {};
 			ws.onclose = (e) => {
-				if (current())
+				if (this.active)
 					this.fail("Connection ended" + (e.reason ? ": " + e.reason : " (" + e.code + ")") + ".");
 			};
 		} catch (err) {
-			if (!current()) return; // a stale attempt must not end the new session
+			if (!this.active) return;
 			const e = err as { name?: string; message?: string };
 			this.fail(
 				e && e.name === "NotAllowedError"
@@ -121,7 +115,6 @@ export class Listener {
 	}
 
 	stop(): void {
-		this.gen++;
 		this.active = false;
 		this.cleanup();
 	}

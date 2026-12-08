@@ -9,7 +9,7 @@ import { progress, save } from "../state.ts";
 import { Buddy, cheer, LION_SVG, MOUSE_SVG, pickLine } from "./characters.ts";
 import { $, esc, fmt, replay, show, starsHtml } from "./dom.ts";
 import { burst, confetti } from "./fx.ts";
-import { Listener } from "./listen.ts";
+import { Listener, type ListenHandlers } from "./listen.ts";
 import { renderLines } from "./render.ts";
 import { go } from "./nav.ts";
 import { showResult } from "./result.ts";
@@ -42,6 +42,7 @@ let resultTimer = 0;
 let lion: Buddy;
 let mouse: Buddy;
 let listener: Listener;
+let handlers: ListenHandlers;
 
 const goBtn = () => $<HTMLButtonElement>("pGo");
 
@@ -191,6 +192,7 @@ function start(): void {
 	resetRun();
 	phase = "starting";
 	setGo();
+	listener = new Listener(handlers); // fresh session each run
 	void listener.start();
 }
 
@@ -262,7 +264,7 @@ function finish(reachedEnd: boolean): void {
 export function initPlay(): void {
 	lion = new Buddy($("pLion"), LION_SVG);
 	mouse = new Buddy($("pMouse"), MOUSE_SVG);
-	listener = new Listener({
+	handlers = {
 		onReady: begin,
 		onText,
 		onLevel: (v) => {
@@ -281,7 +283,8 @@ export function initPlay(): void {
 			}
 			clearInterval(hintTimer);
 		},
-	});
+	};
+	listener = new Listener(handlers);
 	goBtn().onclick = () => {
 		if (phase === "live" || phase === "starting") finish(false);
 		else start();
