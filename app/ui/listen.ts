@@ -66,7 +66,9 @@ export class Listener {
 			if (!current()) return; // stop() already released this attempt
 			const ws = (this.ws = new WebSocket(WS_URL + encodeURIComponent(j.token)));
 			ws.binaryType = "arraybuffer";
+			// every socket callback checks it still belongs to the current start
 			ws.onopen = () =>
+				current() &&
 				ws.send(
 					JSON.stringify({
 						setup: {
@@ -77,6 +79,7 @@ export class Listener {
 					}),
 				);
 			ws.onmessage = (e) => {
+				if (!current()) return;
 				let d: {
 					setupComplete?: unknown;
 					serverContent?: {
@@ -103,7 +106,7 @@ export class Listener {
 			};
 			ws.onerror = () => {};
 			ws.onclose = (e) => {
-				if (this.active)
+				if (current())
 					this.fail("Connection ended" + (e.reason ? ": " + e.reason : " (" + e.code + ")") + ".");
 			};
 		} catch (err) {
@@ -196,7 +199,7 @@ export class Listener {
 		try {
 			const ws = this.ws;
 			if (ws) {
-				ws.onclose = null;
+				ws.onopen = ws.onmessage = ws.onclose = null;
 				if (ws.readyState === 1)
 					ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
 				ws.close();
