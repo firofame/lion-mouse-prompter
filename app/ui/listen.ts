@@ -137,6 +137,16 @@ export class Listener {
 		src.connect(proc);
 		proc.connect(mute);
 		mute.connect(ctx.destination);
+		// half a second of silence first, so the voice detection is awake before her first word
+		const ws0 = this.ws;
+		if (ws0 && ws0.readyState === 1)
+			ws0.send(
+				JSON.stringify({
+					realtimeInput: {
+						audio: { data: b64(new Int16Array(8000)), mimeType: "audio/pcm;rate=16000" },
+					},
+				}),
+			);
 		const ratio = ctx.sampleRate / 16000;
 		let acc = 0,
 			sum = 0,

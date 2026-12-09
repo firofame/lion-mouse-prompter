@@ -100,6 +100,28 @@ describe("Tracker", () => {
 		expect(t.done).toBe(true);
 		expect(t.marks.every((m) => m === "ok")).toBe(true);
 	});
+	it("forgives opening words the recogniser dropped", () => {
+		const t = new Tracker(script("Good morning respected judges teachers and my dear friends"));
+		t.heard("respected judges", true);
+		expect(t.cur).toBe(4);
+		expect(t.marks.slice(0, 4)).toEqual(["ok", "ok", "ok", "ok"]);
+	});
+	it("still counts a real skip after the opening", () => {
+		const t = new Tracker(script("Good morning respected judges teachers and my dear friends"));
+		t.heard("good morning", true);
+		t.heard("teachers and", true);
+		expect(t.marks.slice(2, 4)).toEqual(["miss", "miss"]);
+	});
+	it("accepts two words glued together", () => {
+		const t = new Tracker(script("Good morning respected judges"));
+		t.heard("Goodmorning respected", true);
+		expect(t.cur).toBe(3);
+		const u = new Tracker(script("the lion woke up"));
+		u.heard("the lionwoke up", true);
+		expect(u.marks).toEqual(["ok", "ok", "ok", "ok"]);
+		expect(t.cur).toBe(3);
+		expect(t.marks.slice(0, 3)).toEqual(["ok", "ok", "ok"]);
+	});
 	it("un-marks a tentative miss when the interim text is corrected", () => {
 		const t = new Tracker(script("the lion woke up with a loud roar"));
 		t.heard("the woke", false);

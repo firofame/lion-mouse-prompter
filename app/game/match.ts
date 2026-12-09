@@ -37,11 +37,24 @@ export function align(heard: string[], script: string[], from: number, marks: Ma
 		if (!h) continue;
 		const win = h.length <= 2 ? 3 : 8;
 		let j = -1;
-		for (let q = p; q < Math.min(N, p + win); q++)
+		// the recogniser sometimes glues two words together ("goodmorning")
+		let two = false;
+		for (let q = p; q < Math.min(N, p + win); q++) {
+			if (
+				h.length >= 6 &&
+				q + 1 < N &&
+				h.length > script[q].length + 1 &&
+				lev(h, script[q] + script[q + 1]) <= 1
+			) {
+				j = q;
+				two = true;
+				break;
+			}
 			if (same(h, script[q])) {
 				j = q;
 				break;
 			}
+		}
 		// a far jump needs two words in a row to agree, so one stray word can't skip a paragraph
 		if (j < 0 && h.length >= 4 && heard[i + 1])
 			for (let q = p + win; q < Math.min(N - 1, p + 60); q++)
@@ -52,6 +65,7 @@ export function align(heard: string[], script: string[], from: number, marks: Ma
 		if (j < 0) continue;
 		for (let q = p; q < j; q++) marks[q] = "miss";
 		marks[j] = "ok";
+		if (two) marks[++j] = "ok";
 		p = j + 1;
 	}
 	return p;
@@ -61,6 +75,13 @@ export function align(heard: string[], script: string[], from: number, marks: Ma
  * Follows a live recitation. Interim transcripts grow and get re-aligned from the start of
  * the current phrase; a final transcript commits the phrase.
  */
+/**
+ * The recogniser often drops the very first word or two of a recitation (the mic and its
+ * voice detection are still waking up), so a few opening words skipped before the first
+ * match aren't counted as mistakes.
+ */
+export const OPENING_GRACE = 3;
+
 export class Tracker {
 	readonly marks: Mark[];
 	cur = 0;
@@ -83,6 +104,11 @@ export class Tracker {
 		for (let k = this.segStart; k < this.tentMax; k++) this.marks[k] = "";
 		const before = this.cur;
 		this.cur = align(words, this.script, this.segStart, this.marks);
+		if (this.segStart === 0) {
+			let k = 0;
+			while (k < this.cur && this.marks[k] === "miss") k++;
+			if (k <= OPENING_GRACE) for (let q = 0; q < k; q++) this.marks[q] = "ok";
+		}
 		this.tentMax = Math.max(this.tentMax, this.cur);
 		if (final) {
 			this.segStart = this.cur;
