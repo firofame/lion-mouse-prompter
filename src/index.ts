@@ -15,7 +15,7 @@ function allowed(ip: string): boolean {
 }
 
 export default {
-	async fetch(req) {
+	async fetch(req): Promise<Response> {
 		const url = new URL(req.url);
 		if (url.pathname !== "/token") return new Response("Not found", { status: 404 });
 		if (req.method !== "POST") return new Response("Use POST", { status: 405 });
@@ -28,20 +28,24 @@ export default {
 			);
 
 		const now = Date.now();
-		const res = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
-			method: "POST",
-			headers: { "x-goog-api-key": env.GEMINI_KEY, "Content-Type": "application/json" },
-			body: JSON.stringify({
-				uses: 1,
-				expireTime: new Date(now + 15 * 60_000).toISOString(),
-				newSessionExpireTime: new Date(now + 60_000).toISOString(),
-				bidiGenerateContentSetup: {
-					model: MODEL,
-					generationConfig: { responseModalities: ["TEXT"] },
-					inputAudioTranscription: { languageCodes: ["en-IN"] },
-				},
-			}),
-		});
+		// Through the gemini-gateway service binding, which adds the API key.
+		const res: Response = await env.GEMINI.fetch(
+			"https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					uses: 1,
+					expireTime: new Date(now + 15 * 60_000).toISOString(),
+					newSessionExpireTime: new Date(now + 60_000).toISOString(),
+					bidiGenerateContentSetup: {
+						model: MODEL,
+						generationConfig: { responseModalities: ["TEXT"] },
+						inputAudioTranscription: { languageCodes: ["en-IN"] },
+					},
+				}),
+			},
+		);
 		if (!res.ok) return Response.json({ error: `Gemini said ${res.status}` }, { status: 502 });
 		const { name } = (await res.json()) as { name: string };
 		return Response.json(

@@ -7,7 +7,13 @@ export default defineConfig({
 		compatibilityDate: "2026-11-27",
 		entrypoint,
 		env: {
-			GEMINI_KEY: bindings.secret(),
+			// The gemini-gateway Worker holds the shared Gemini keys (Secrets Store) and
+			// switches key when one runs out of quota. Dev calls the deployed gateway.
+			GEMINI: bindings.worker({
+				worker: "gemini-gateway",
+				exportName: "Gemini",
+				dev: { remote: true },
+			}),
 		},
 	},
 });
