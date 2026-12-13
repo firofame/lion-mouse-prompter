@@ -17,7 +17,7 @@ Live at https://lion-mouse-prompter.firofame.workers.dev
 - `app/game/`: pure logic with tests: `text.ts` (tokens), `match.ts` (word matching), `score.ts`, `mask.ts` (difficulty steps), `progress.ts` (unlocks, stickers, saving).
 - `app/ui/`: screens (`map`, `play`, `practice`, `basket`, `result`), `characters.ts`, `fx.ts`, `listen.ts` (mic + Gemini Live).
 - `index.html`, `app/main.ts`, `app/style.css`: the page shell, built by Vite for Safari 15.
-- `src/index.ts`: Cloudflare Worker. `POST /token` returns a single-use Gemini ephemeral token, so the API key never reaches the browser.
+- `src/index.ts`: Cloudflare Worker. `POST /token` returns a single-use Gemini ephemeral token, so the API key never reaches the browser. The Worker holds no key: it asks Gemini through the `GEMINI` service binding to the private `gemini-gateway` Worker, which keeps the shared keys.
 - `test/`: tests for matching, scoring and progress (`npm test`).
 
 ## Deploy
@@ -25,7 +25,6 @@ Live at https://lion-mouse-prompter.firofame.workers.dev
 ```sh
 npm install
 npm test
-cf workers secrets update GEMINI_KEY --worker lion-mouse-prompter --type secret_text --text "<key>"   # once
 cf deploy
 ```
 
