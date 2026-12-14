@@ -13,6 +13,7 @@ import { Listener, type ListenHandlers } from "./listen.ts";
 import { renderLines } from "./render.ts";
 import { go } from "./nav.ts";
 import { showResult } from "./result.ts";
+import { keepAwake } from "./wake.ts";
 
 /** Seconds of silence before the lion offers a hint. */
 const STUCK_MS = 4500;
@@ -175,6 +176,7 @@ function resetRun(): void {
 function begin(): void {
 	phase = "live";
 	lastProgress = Date.now();
+	keepAwake(true);
 	setGo();
 	paint();
 	setStat("Listening… start speaking");
@@ -199,6 +201,7 @@ function start(): void {
 function stopListening(): void {
 	listener.stop();
 	clearInterval(hintTimer);
+	keepAwake(false);
 	$("pMic").style.transform = "";
 }
 
@@ -282,6 +285,8 @@ export function initPlay(): void {
 				setStat(msg + " Tap Start to try again.");
 			}
 			clearInterval(hintTimer);
+			keepAwake(false);
+			$("pMic").style.transform = "";
 		},
 	};
 	listener = new Listener(handlers);
@@ -290,6 +295,13 @@ export function initPlay(): void {
 		else start();
 	};
 	$("pHint").onclick = hint;
+	// iOS takes the mic away when the app goes to the background, so end the run cleanly
+	document.addEventListener("visibilitychange", () => {
+		if (!document.hidden || (phase !== "live" && phase !== "starting")) return;
+		finish(false);
+		if ((phase as Phase) === "idle")
+			setStat("Stopped while the app was hidden. Tap Start to try again.");
+	});
 	$("pBack").onclick = () => {
 		leavePlay();
 		go.levelSheet(index);
