@@ -14,6 +14,11 @@ export default defineConfig({
 				exportName: "Gemini",
 				dev: { remote: true },
 			}),
+			// Per-IP cap on /token, shared across isolates and locations.
+			TOKEN_LIMITER: bindings.rateLimit({
+				namespace: "4401",
+				simple: { limit: 5, period: 60 },
+			}),
 		},
 	},
 });

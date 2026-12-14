@@ -3,11 +3,15 @@
 // it can be tested with a fake gateway.
 
 export const MODEL = "models/gemini-3.5-transcribe-live";
-/** Per-IP throttle (per isolate): this many tokens per window. */
+/** Fallback per-IP throttle (per isolate) when no rate-limit binding: this many tokens per window. */
 export const LIMIT = 20;
 export const WINDOW_MS = 600_000;
 
 type Gateway = { fetch(url: string, init: RequestInit): Promise<Response> };
+/** A Workers rate-limit binding (shared across isolates and locations). */
+export type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
+/** The binding's period, in seconds: how long a refused caller waits at most. */
+export const LIMITER_PERIOD_S = 60;
 
 export class Throttle {
 	private recent = new Map<string, number[]>();
@@ -42,18 +46,27 @@ export async function handle(
 	gemini: Gateway,
 	throttle: Throttle,
 	now = Date.now(),
+	limiter?: Limiter,
 ): Promise<Response> {
 	const url = new URL(req.url);
 	if (url.pathname !== "/token") return new Response("Not found", { status: 404 });
 	if (req.method !== "POST")
 		return new Response("Use POST", { status: 405, headers: { Allow: "POST" } });
 	const origin = req.headers.get("Origin");
-	if (origin && origin !== url.origin) return new Response("Forbidden", { status: 403 });
+	// Browsers always send Origin on POST; a missing one means a script, not the page.
+	if (origin !== url.origin) return new Response("Forbidden", { status: 403 });
 	const ip = req.headers.get("CF-Connecting-IP") ?? "?";
-	if (!throttle.allow(ip, now))
+	const retryAfter = limiter
+		? (await limiter.limit({ key: ip })).success
+			? 0
+			: LIMITER_PERIOD_S
+		: throttle.allow(ip, now)
+			? 0
+			: throttle.retryAfter(ip, now);
+	if (retryAfter)
 		return Response.json(
 			{ error: "Too many sessions, try again in a few minutes" },
-			{ status: 429, headers: { ...noStore, "Retry-After": String(throttle.retryAfter(ip, now)) } },
+			{ status: 429, headers: { ...noStore, "Retry-After": String(retryAfter) } },
 		);
 
 	let res: Response;
