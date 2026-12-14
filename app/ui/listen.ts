@@ -1,8 +1,14 @@
 // Gemini Live listening: the Worker hands out a one-use token, the browser streams
 // 16 kHz mic audio over a WebSocket and gets back transcripts of what she said.
+import { base64, closeMessage, Downsampler, parseServer, RATE, startError } from "../game/audio.ts";
 
 const WS_URL =
 	"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
+
+/** How long the token request and the Live setup may each take before we give up. */
+const TIMEOUT_MS = 12_000;
+/** Send audio in 100 ms chunks. */
+const CHUNK = RATE / 10;
 
 export interface ListenHandlers {
 	/** Mic and connection are ready: start talking. */
@@ -15,12 +21,12 @@ export interface ListenHandlers {
 	onEnd(msg: string): void;
 }
 
-function b64(i16: Int16Array): string {
-	const bytes = new Uint8Array(i16.buffer);
-	let bin = "";
-	for (let i = 0; i < bytes.length; i += 0x8000)
-		bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000) as unknown as number[]);
-	return btoa(bin);
+const online = () => navigator.onLine !== false;
+
+function timeoutError(): Error {
+	const e = new Error("timed out");
+	e.name = "TimeoutError";
+	return e;
 }
 
 /** One listening session. Make a new one for each run, so a stopped session can never touch the next. */
@@ -29,6 +35,8 @@ export class Listener {
 	private ctx: AudioContext | null = null;
 	private stream: MediaStream | null = null;
 	private proc: ScriptProcessorNode | null = null;
+	private setupTimer = 0;
+	private ready = false;
 	active = false;
 
 	constructor(private h: ListenHandlers) {}
@@ -41,8 +49,13 @@ export class Listener {
 			const AC =
 				window.AudioContext ||
 				(window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-			this.ctx = new AC();
-			if (this.ctx.resume) void this.ctx.resume();
+			const ctx = (this.ctx = new AC());
+			if (ctx.resume) void ctx.resume();
+			// iOS suspends the audio for calls, Siri or the lock screen: wake it up again
+			ctx.onstatechange = () => {
+				if (this.active && ctx.state !== "running" && ctx.state !== "closed" && ctx.resume)
+					ctx.resume().catch(() => {});
+			};
 			if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
 				throw new Error("This browser cannot use the microphone here.");
 			const stream = await navigator.mediaDevices.getUserMedia({
@@ -50,67 +63,14 @@ export class Listener {
 			});
 			this.stream = stream;
 			if (!this.active) return this.cleanup();
+			for (const t of stream.getAudioTracks())
+				t.onended = () => this.fail("The microphone stopped.");
 			this.h.onStatus("Connecting…");
-			const r = await fetch("/token", { method: "POST" });
-			const j = (await r.json().catch(() => ({}))) as {
-				token?: string;
-				model?: string;
-				error?: string;
-			};
-			if (!r.ok || !j.token)
-				throw new Error(j.error || "Could not get a session (" + r.status + ")");
+			const j = await this.fetchToken();
 			if (!this.active) return this.cleanup();
-			const ws = (this.ws = new WebSocket(WS_URL + encodeURIComponent(j.token)));
-			ws.binaryType = "arraybuffer";
-			ws.onopen = () =>
-				ws.send(
-					JSON.stringify({
-						setup: {
-							model: j.model,
-							generationConfig: { responseModalities: ["TEXT"] },
-							inputAudioTranscription: { languageCodes: ["en-IN"] },
-						},
-					}),
-				);
-			ws.onmessage = (e) => {
-				if (!this.active) return;
-				let d: {
-					setupComplete?: unknown;
-					serverContent?: {
-						interimInputTranscription?: { text: string };
-						inputTranscription?: { text: string };
-					};
-				};
-				try {
-					d = JSON.parse(
-						typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer),
-					);
-				} catch {
-					return;
-				}
-				if (d.setupComplete) {
-					this.startAudio();
-					this.h.onReady();
-					return;
-				}
-				const s = d.serverContent;
-				if (!s) return;
-				if (s.interimInputTranscription) this.h.onText(s.interimInputTranscription.text, false);
-				if (s.inputTranscription) this.h.onText(s.inputTranscription.text, true);
-			};
-			ws.onerror = () => {};
-			ws.onclose = (e) => {
-				if (this.active)
-					this.fail("Connection ended" + (e.reason ? ": " + e.reason : " (" + e.code + ")") + ".");
-			};
+			this.connect(j.token, j.model);
 		} catch (err) {
-			if (!this.active) return;
-			const e = err as { name?: string; message?: string };
-			this.fail(
-				e && e.name === "NotAllowedError"
-					? "Microphone blocked. Allow it in Settings › Safari › Microphone, then try again."
-					: "Could not start: " + ((e && e.message) || String(err)),
-			);
+			this.fail(startError(err, online()));
 		}
 	}
 
@@ -119,11 +79,84 @@ export class Listener {
 		this.cleanup();
 	}
 
+	private async fetchToken(): Promise<{ token: string; model?: string }> {
+		const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+		let timedOut = false;
+		const timer = window.setTimeout(() => {
+			timedOut = true;
+			if (ctrl) ctrl.abort();
+		}, TIMEOUT_MS);
+		try {
+			const r = await fetch("/token", { method: "POST", signal: ctrl ? ctrl.signal : undefined });
+			const j = (await r.json().catch(() => ({}))) as {
+				token?: string;
+				model?: string;
+				error?: string;
+			};
+			if (timedOut) throw timeoutError();
+			if (!r.ok || !j.token)
+				throw new Error(j.error || "Could not get a session (" + r.status + ")");
+			return { token: j.token, model: j.model };
+		} catch (err) {
+			throw timedOut ? timeoutError() : err;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	private connect(token: string, model: string | undefined): void {
+		const ws = (this.ws = new WebSocket(WS_URL + encodeURIComponent(token)));
+		ws.binaryType = "arraybuffer";
+		this.setupTimer = window.setTimeout(() => {
+			if (!this.ready) this.fail(startError(timeoutError(), online()));
+		}, TIMEOUT_MS);
+		ws.onopen = () =>
+			ws.send(
+				JSON.stringify({
+					setup: {
+						model,
+						generationConfig: { responseModalities: ["TEXT"] },
+						inputAudioTranscription: { languageCodes: ["en-IN"] },
+					},
+				}),
+			);
+		ws.onmessage = (e) => {
+			if (!this.active || this.ws !== ws) return;
+			const raw =
+				typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer);
+			for (const ev of parseServer(raw)) {
+				if (!this.active) return;
+				if (ev.kind === "ready") {
+					if (this.ready) continue;
+					this.ready = true;
+					clearTimeout(this.setupTimer);
+					this.startAudio();
+					this.h.onReady();
+				} else if (ev.kind === "text") this.h.onText(ev.text, ev.final);
+				else if (ev.kind === "error") this.fail("Listening stopped: " + ev.message);
+			}
+		};
+		ws.onerror = () => {};
+		ws.onclose = (e) => this.fail(closeMessage(e.code, e.reason, online()));
+	}
+
 	private fail(msg: string): void {
 		if (!this.active) return;
 		this.active = false;
 		this.cleanup();
 		this.h.onEnd(msg);
+	}
+
+	private send(i16: Int16Array): void {
+		const ws = this.ws;
+		if (ws && ws.readyState === 1)
+			ws.send(
+				JSON.stringify({
+					realtimeInput: {
+						audio: { data: base64(i16), mimeType: "audio/pcm;rate=" + RATE },
+					},
+				}),
+			);
 	}
 
 	private startAudio(): void {
@@ -138,55 +171,16 @@ export class Listener {
 		proc.connect(mute);
 		mute.connect(ctx.destination);
 		// half a second of silence first, so the voice detection is awake before her first word
-		const ws0 = this.ws;
-		if (ws0 && ws0.readyState === 1)
-			ws0.send(
-				JSON.stringify({
-					realtimeInput: {
-						audio: { data: b64(new Int16Array(8000)), mimeType: "audio/pcm;rate=16000" },
-					},
-				}),
-			);
-		const ratio = ctx.sampleRate / 16000;
-		let acc = 0,
-			sum = 0,
-			cnt = 0,
-			out: number[] = [];
+		this.send(new Int16Array(RATE / 2));
+		const ds = new Downsampler(ctx.sampleRate);
 		proc.onaudioprocess = (e) => {
-			const inp = e.inputBuffer.getChannelData(0);
-			let peak = 0;
-			for (let i = 0; i < inp.length; i++) {
-				const v = inp[i];
-				sum += v;
-				cnt++;
-				acc += 1;
-				if (v > peak) peak = v;
-				if (acc >= ratio) {
-					acc -= ratio;
-					out.push(sum / cnt);
-					sum = 0;
-					cnt = 0;
-				}
-			}
-			this.h.onLevel(Math.min(1, peak * 4));
-			const ws = this.ws;
-			if (out.length >= 1600 && ws && ws.readyState === 1) {
-				const i16 = new Int16Array(out.length);
-				for (let i = 0; i < out.length; i++) {
-					const s = Math.max(-1, Math.min(1, out[i]));
-					i16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-				}
-				out = [];
-				ws.send(
-					JSON.stringify({
-						realtimeInput: { audio: { data: b64(i16), mimeType: "audio/pcm;rate=16000" } },
-					}),
-				);
-			}
+			this.h.onLevel(Math.min(1, ds.push(e.inputBuffer.getChannelData(0)) * 4));
+			if (ds.pending >= CHUNK) this.send(ds.take());
 		};
 	}
 
 	private cleanup(): void {
+		clearTimeout(this.setupTimer);
 		try {
 			if (this.proc) {
 				this.proc.onaudioprocess = null;
@@ -194,10 +188,17 @@ export class Listener {
 			}
 		} catch {}
 		try {
-			if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+			if (this.stream)
+				this.stream.getTracks().forEach((t) => {
+					t.onended = null;
+					t.stop();
+				});
 		} catch {}
 		try {
-			if (this.ctx && this.ctx.close) void this.ctx.close();
+			if (this.ctx) {
+				this.ctx.onstatechange = null;
+				if (this.ctx.close) void this.ctx.close().catch(() => {});
+			}
 		} catch {}
 		try {
 			const ws = this.ws;

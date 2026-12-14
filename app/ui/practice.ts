@@ -8,6 +8,7 @@ import { confetti } from "./fx.ts";
 import { go } from "./nav.ts";
 import { renderLines } from "./render.ts";
 import { closeModal, openModal } from "./result.ts";
+import { keepAwake } from "./wake.ts";
 
 let index = ALL_LEVELS.length - 1;
 let playing = false;
@@ -120,6 +121,7 @@ function finished(): void {
 function play(): void {
 	if (playing) return;
 	playing = true;
+	keepAwake(true);
 	$("prPlay").textContent = "⏸ Pause";
 	const c = $("prCount");
 	let n = 3;
@@ -148,6 +150,7 @@ function play(): void {
 
 export function pause(): void {
 	playing = false;
+	keepAwake(false);
 	cancelAnimationFrame(raf);
 	clearTimeout(countTimer);
 	$("prCount").hidden = true;
