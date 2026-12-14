@@ -49,7 +49,7 @@ describe("POST /token", () => {
 		for (let i = 0; i < LIMIT; i++) expect((await handle(post(ip), g, t, 0)).status).toBe(200);
 		const res = await handle(post(ip), g, t, 1);
 		expect(res.status).toBe(429);
-		expect(res.headers.get("Retry-After")).toBeTruthy();
+		expect(res.headers.get("Retry-After")).toBe(String(WINDOW_MS / 1000));
 		expect((await handle(post({ "CF-Connecting-IP": "5.6.7.8" }), g, t, 1)).status).toBe(200);
 		expect((await handle(post(ip), g, t, WINDOW_MS)).status).toBe(200);
 	});

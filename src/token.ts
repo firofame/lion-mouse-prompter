@@ -26,6 +26,13 @@ export class Throttle {
 				if (!v.length || now - v[v.length - 1] >= WINDOW_MS) this.recent.delete(k);
 		return true;
 	}
+
+	/** Seconds until `ip` gets a token again (when its oldest counted hit leaves the window). */
+	retryAfter(ip: string, now: number): number {
+		const hits = (this.recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+		if (hits.length < LIMIT) return 0;
+		return Math.max(1, Math.ceil((hits[hits.length - LIMIT] + WINDOW_MS - now) / 1000));
+	}
 }
 
 const noStore = { "Cache-Control": "no-store" };
@@ -42,10 +49,11 @@ export async function handle(
 		return new Response("Use POST", { status: 405, headers: { Allow: "POST" } });
 	const origin = req.headers.get("Origin");
 	if (origin && origin !== url.origin) return new Response("Forbidden", { status: 403 });
-	if (!throttle.allow(req.headers.get("CF-Connecting-IP") ?? "?", now))
+	const ip = req.headers.get("CF-Connecting-IP") ?? "?";
+	if (!throttle.allow(ip, now))
 		return Response.json(
 			{ error: "Too many sessions, try again in a few minutes" },
-			{ status: 429, headers: { ...noStore, "Retry-After": "120" } },
+			{ status: 429, headers: { ...noStore, "Retry-After": String(throttle.retryAfter(ip, now)) } },
 		);
 
 	let res: Response;

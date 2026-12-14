@@ -8,16 +8,21 @@ type WakeNav = Navigator & { wakeLock?: { request(type: "screen"): Promise<Senti
 
 let lock: Sentinel | null = null;
 let wanted = false;
+let pending = false; // a request is in flight: don't start a second one
 
 function acquire(): void {
 	const wl = (navigator as WakeNav).wakeLock;
-	if (!wl || lock || document.hidden) return;
+	if (!wl || lock || pending || document.hidden) return;
+	pending = true;
 	wl.request("screen").then(
 		(s) => {
-			if (wanted) lock = s;
+			pending = false;
+			if (wanted && !lock) lock = s;
 			else void s.release().catch(() => {});
 		},
-		() => {},
+		() => {
+			pending = false;
+		},
 	);
 }
 
