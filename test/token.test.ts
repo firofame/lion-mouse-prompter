@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handle, LIMIT, MODEL, Throttle, WINDOW_MS } from "../src/token.ts";
+import { handle, LIMIT, LIMITER_PERIOD_S, MODEL, Throttle, WINDOW_MS } from "../src/token.ts";
 
 const ORIGIN = "https://lm.example";
 
@@ -40,6 +40,8 @@ describe("POST /token", () => {
 		expect(get.status).toBe(405);
 		expect(get.headers.get("Allow")).toBe("POST");
 		expect((await handle(post({ Origin: "https://evil.example" }), g, t)).status).toBe(403);
+		const noOrigin = new Request(ORIGIN + "/token", { method: "POST" });
+		expect((await handle(noOrigin, g, t)).status).toBe(403);
 		expect(g.calls.length).toBe(0);
 	});
 	it("throttles each IP, and lets it back in after the window", async () => {
@@ -52,6 +54,26 @@ describe("POST /token", () => {
 		expect(res.headers.get("Retry-After")).toBe(String(WINDOW_MS / 1000));
 		expect((await handle(post({ "CF-Connecting-IP": "5.6.7.8" }), g, t, 1)).status).toBe(200);
 		expect((await handle(post(ip), g, t, WINDOW_MS)).status).toBe(200);
+	});
+	it("uses the rate-limit binding, keyed by IP, when there is one", async () => {
+		const g = okGateway();
+		const t = new Throttle();
+		const keys: string[] = [];
+		let allow = true;
+		const limiter = {
+			limit: async ({ key }: { key: string }) => {
+				keys.push(key);
+				return { success: allow };
+			},
+		};
+		const ip = { "CF-Connecting-IP": "1.2.3.4" };
+		expect((await handle(post(ip), g, t, 0, limiter)).status).toBe(200);
+		allow = false;
+		const res = await handle(post(ip), g, t, 0, limiter);
+		expect(res.status).toBe(429);
+		expect(res.headers.get("Retry-After")).toBe(String(LIMITER_PERIOD_S));
+		expect(keys).toEqual(["1.2.3.4", "1.2.3.4"]);
+		expect(g.calls.length).toBe(1);
 	});
 	it("reports gateway trouble as 502 with a message", async () => {
 		const t = new Throttle();
