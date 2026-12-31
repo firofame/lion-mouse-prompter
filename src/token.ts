@@ -2,7 +2,7 @@
 // model, so the real API key never reaches the browser. Kept free of Worker globals so
 // it can be tested with a fake gateway.
 
-export const MODEL = "models/gemini-3.5-transcribe-live";
+export const MODEL = "models/gemini-transcribe-live-1";
 /** Fallback per-IP throttle (per isolate) when no rate-limit binding: this many tokens per window. */
 export const LIMIT = 20;
 export const WINDOW_MS = 600_000;
