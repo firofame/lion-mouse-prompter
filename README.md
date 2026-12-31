@@ -5,7 +5,7 @@ Live at https://lion-mouse-prompter.firofame.workers.dev
 
 - **Forest path**: the speech is split into 5 levels (Opening, The Sleeping Lion, The Net, The Rescue, The Moral), then **The Big Stage** (the whole speech).
 - **4 steps per level**: Read it (×1), Half hidden (×1.5), First letters (×2), From memory (×3). 1★ opens the next step, 2★ opens the next level, 2★ on every level opens the Big Stage.
-- **Listening**: Gemini Live (`gemini-3.5-transcribe-live`) transcribes her voice; the words are matched to the script, scored live with streak multipliers (×2 at 10, ×3 at 25, ×4 at 50) and stars (60/80/95% correct).
+- **Listening**: Gemini Live (`gemini-transcribe-live-1`) transcribes her voice; the words are matched to the script, scored live with streak multipliers (×2 at 10, ×3 at 25, ×4 at 50) and stars (60/80/95% correct).
 - **Lion and mouse** cheer streaks, nudge with a hint after a pause, and celebrate finished levels.
 - **Treasure Basket**: 12 stickers to collect.
 - **Practice**: the auto-scrolling teleprompter, no microphone needed.
