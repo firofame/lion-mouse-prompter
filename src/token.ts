@@ -56,13 +56,16 @@ export async function handle(
 	// Browsers always send Origin on POST; a missing one means a script, not the page.
 	if (origin !== url.origin) return new Response("Forbidden", { status: 403 });
 	const ip = req.headers.get("CF-Connecting-IP") ?? "?";
-	const retryAfter = limiter
-		? (await limiter.limit({ key: ip })).success
-			? 0
-			: LIMITER_PERIOD_S
-		: throttle.allow(ip, now)
-			? 0
-			: throttle.retryAfter(ip, now);
+	let retryAfter: number;
+	if (limiter) {
+		try {
+			retryAfter = (await limiter.limit({ key: ip })).success ? 0 : LIMITER_PERIOD_S;
+		} catch {
+			retryAfter = throttle.allow(ip, now) ? 0 : throttle.retryAfter(ip, now);
+		}
+	} else {
+		retryAfter = throttle.allow(ip, now) ? 0 : throttle.retryAfter(ip, now);
+	}
 	if (retryAfter)
 		return Response.json(
 			{ error: "Too many sessions, try again in a few minutes" },
