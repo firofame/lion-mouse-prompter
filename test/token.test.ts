@@ -75,6 +75,21 @@ describe("POST /token", () => {
 		expect(keys).toEqual(["1.2.3.4", "1.2.3.4"]);
 		expect(g.calls.length).toBe(1);
 	});
+	it("falls back to the in-memory throttle when the rate-limit binding throws", async () => {
+		const g = okGateway();
+		const t = new Throttle();
+		const broken = {
+			limit: async () => {
+				throw new Error("limiter unavailable");
+			},
+		};
+		const ip = { "CF-Connecting-IP": "9.9.9.9" };
+		for (let i = 0; i < LIMIT; i++)
+			expect((await handle(post(ip), g, t, 0, broken)).status).toBe(200);
+		const res = await handle(post(ip), g, t, 1, broken);
+		expect(res.status).toBe(429);
+		expect(res.headers.get("Retry-After")).toBe(String(WINDOW_MS / 1000));
+	});
 	it("reports gateway trouble as 502 with a message", async () => {
 		const t = new Throttle();
 		for (const g of [

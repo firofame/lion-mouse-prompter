@@ -130,7 +130,12 @@ export class Listener {
 					if (this.ready) continue;
 					this.ready = true;
 					clearTimeout(this.setupTimer);
-					this.startAudio();
+					try {
+						this.startAudio();
+					} catch (err) {
+						this.fail(startError(err, online()));
+						return;
+					}
 					this.h.onReady();
 				} else if (ev.kind === "text") this.h.onText(ev.text, ev.final);
 				else if (ev.kind === "error") this.fail("Listening stopped: " + ev.message);
